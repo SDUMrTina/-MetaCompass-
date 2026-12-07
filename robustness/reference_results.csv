@@ -1,0 +1,13 @@
+sweep,role,N_sequence,mode,dF_THz,dD,mode_role
+c1_P_d2,shift,"2,2,2,2,2",1,0.1011,0.0066,shift
+c1_P_d2,shift,"2,2,2,2,2",2,0.1353,0.0076,shift
+c1_P_d8,shift,"2,2,2,2,2",1,0.1000,0.0084,shift
+c1_P_d8,shift,"2,2,2,2,2",2,0.1351,0.0078,shift
+c1_delta,open,"0,2,2,2,2,2",1,0.0007,0.3053,open
+c1_delta,open,"0,2,2,2,2,2",2,0.0002,0.2423,open
+c2_l,shift,"1,1,1,1,1",1,0.2199,0.0099,shift
+c2_delta,shift,"1,2,2,2,2",1,0.5583,0.0152,shift
+c2_delta,shift,"1,2,2,2,2",2,0.5703,0.0124,shift
+c2_delta2,shift,"2,3,3,3,3",1,0.1925,0.0210,shift
+c2_delta2,shift,"2,3,3,3,3",2,0.0574,0.0100,shift
+c2_delta2,shift,"2,3,3,3,3",3,0.0518,0.0000,shift

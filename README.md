@@ -4,9 +4,9 @@ MetaCompass is a rule-based (not machine-learning) program that reads a short ge
 
 The classifier is described in the accompanying article:
 
-> Chengjun Tian and Yanpeng Shi, “A Rule-Based Method to Identify the Controlling Geometric Parameter of Terahertz Metasurface Sensors from a Short Parameter Sweep,” *Sensors*, 2026. [Update this citation when the article is published.]
+> Chengjun Tian and Yanpeng Shi, “A Rule-Based Method to Identify the Local Spectral-Response Role of Geometric Parameters in Multiband Terahertz Metasurfaces from a Short Parameter Sweep,” *Sensors*, 2026. [Update this citation when the article is published.]
 
-This repository contains the classification engine (`src/lib/compass/analyze.ts`), the Lumerical `.mat` reader (`src/lib/mat/readMat.ts`), and the browser user interface (`src/compass-app.tsx`). The classification rules have not been changed for this release.
+This repository contains the classification engine (`src/lib/compass/analyze.ts`), the Lumerical `.mat` reader (`src/lib/mat/readMat.ts`), the browser user interface (`src/compass-app.tsx`), and the scripts of the robustness analysis (`robustness/`). The classification rules and the engine source files are unchanged since v1.0.0.
 
 ## Requirements
 
@@ -58,9 +58,9 @@ The program prints a text report, the overall role (`shift`, `open`, `both`, or 
 
 The classification thresholds are those of the paper: τ<sub>F</sub> = 0.012 THz and τ<sub>D</sub> = 0.06. They are set in `analyze.ts` and are not command-line options.
 
-## Reproducing Table 3
+## Reproducing Table 2
 
-The FDTD spectra used in Table 3 of the paper are **not included in this repository**. They can be obtained from the corresponding author on request. After you have the `.mat` files, run the six sweeps below. File names must follow the pattern in the “Input format” section.
+The FDTD spectra used in Table 2 of the paper are **not included in this repository**. They can be obtained from the corresponding author on request. After you have the `.mat` files, run the six sweeps below. File names must follow the pattern in the “Input format” section.
 
 1. Period sweep of the quasi-BIC metasensor at δ = 2 µm (*N\** = 2):
 
@@ -115,7 +115,25 @@ Expected overall role: `shift` with Δ*N* = 1. Peak-count sequence: 2, 3, 3, 3, 
 
 If your exported file names differ, either rename them to the pattern above or pass `--swept` with the parameter key that appears in the names.
 
-Quality factors in Table 2 are obtained from a Fano fit of fine-grid spectra and are **not** computed by this program.
+This program reports tracked frequencies, depths or heights, and the role of the swept parameter. It does not compute quality factors.
+
+## Robustness analysis
+
+The folder `robustness/` contains the scripts and result files behind the sensitivity analysis of the paper (noise and sparse sampling of the six sweeps, run with the unchanged classifier and the thresholds τ<sub>F</sub> = 0.012 THz and τ<sub>D</sub> = 0.06):
+
+- `robustness.ts` runs the noise tests (200 trials per level, fixed seeds) and the tests on 3- and 4-point subsets of each sweep; it writes `noise_results.csv`, `sparse_results.csv`, and `reference_results.csv`.
+- `dump_tables.ts` writes `engine_tables.json`, the per-step tracked frequencies and levels, spans, slopes, peak-count sequences, and roles from which Table 2 and Table A1 of the paper are taken.
+- `make_fig_robustness.py` redraws the robustness figure (`Fig6_robustness.pdf`) from the two result files.
+- `stubReadMat.ts` and `tsconfig.json` let the scripts feed CSV spectra to the unchanged engine instead of `.mat` files.
+
+The input CSV spectra are not included (see above). Put them in `robustness/csv_for_figures/` or set `MC_DATA`, then run, from inside `robustness/`:
+
+```bash
+MC_DATA=/path/to/csv_for_figures MC_TRIALS=200 ../node_modules/.bin/tsx --tsconfig tsconfig.json robustness.ts
+MC_DATA=/path/to/csv_for_figures ../node_modules/.bin/tsx --tsconfig tsconfig.json dump_tables.ts
+```
+
+With the spectra of the paper, both scripts reproduce the files in this folder exactly.
 
 ## Browser interface
 
