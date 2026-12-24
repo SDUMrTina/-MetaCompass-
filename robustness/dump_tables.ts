@@ -1,8 +1,9 @@
-/** Recompute Table 3 / Table A1 quantities from the figure CSVs with the unchanged engine. */
+/** Recompute Table 2 / Table A1 quantities from the figure CSVs with the unchanged engine. */
 import fs from "node:fs";
 import path from "node:path";
 import { analyzeFiles } from "@/lib/compass/analyze";
-const DATA = process.env.MC_DATA ?? "./csv_for_figures";
+const DATA = process.env.MC_DATA ?? "";
+if (!DATA) { console.error("Set MC_DATA to the folder containing the spectrum CSV files."); process.exit(2); }
 const sweeps: [string, number, "A" | "T", [string, string][]][] = [
   ["c1_P_d2", 2, "T", [360, 380, 400, 420, 440].map((p) => [`Fig2_P${p}_delta2.csv`, `P(${p})_delta(2).mat`])],
   ["c1_P_d8", 2, "T", [360, 380, 400, 420, 440].map((p) => [`Fig2_P${p}_delta8.csv`, `P(${p})_delta(8).mat`])],

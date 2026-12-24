@@ -191,7 +191,7 @@ export function readMatBuffer(buffer: ArrayBuffer): MatVariables {
 }
 
 export function parseFileName(fileName: string): Record<string, number> {
-  const base = fileName.replace(/\.mat$/i, "").replace(/_spectrum$/i, "").replace(/^data_/i, "").normalize("NFKC");
+  const base = fileName.replace(/\.(mat|csv|txt|dat)$/i, "").replace(/_spectrum$/i, "").replace(/^data_/i, "").normalize("NFKC");
   const out: Record<string, number> = {};
   const paren = /([A-Za-zΔδ][\wΔδ]*)\s*[（(]\s*(-?\d+(?:\.\d+)?)\s*[）)]/g;
   let match: RegExpExecArray | null;

@@ -2,7 +2,7 @@
 
 Noise and sparse-sampling tests of the unchanged classifier (`src/lib/compass/analyze.ts`).
 
-- Input: the FDTD spectra plotted in Figures 3–5, as CSV files (`f_THz,T` or `f_THz,A`). Set the folder with `MC_DATA`.
+- Input: the FDTD spectra plotted in Figures 3–5, as CSV files (`f_THz,T` or `f_THz,A`). Set the folder with `MC_DATA` (required; there is no default path).
 - Noise: zero-mean Gaussian noise, σ = 0.25–5 % of the maximum of each spectrum, 200 trials per level, fixed seeds (mulberry32).
 - Sparse sampling: all 3- and 4-point subsets of each sweep.
 - `stubReadMat.ts` passes the spectra to the engine in memory. File-name parsing uses the original `parseFileName`.
