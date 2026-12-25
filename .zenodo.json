@@ -1,0 +1,14 @@
+{
+  "title": "MetaCompass: rule-based classification of the spectral-response role of geometric parameters in terahertz metasurfaces",
+  "upload_type": "software",
+  "creators": [
+    {"name": "Tian, Chengjun", "affiliation": "School of Integrated Circuits, Shandong University, Jinan, China"},
+    {"name": "Shi, Yanpeng", "affiliation": "School of Integrated Circuits, Shandong University, Jinan, China"},
+    {"name": "Pan, Mengya", "affiliation": "School of Integrated Circuits, Shandong University, Jinan, China"},
+    {"name": "Guo, Chunting", "affiliation": "School of Integrated Circuits, Shandong University, Jinan, China"},
+    {"name": "Guo, Conghui", "affiliation": "School of Integrated Circuits, Shandong University, Jinan, China"},
+    {"name": "Zhang, Yifei", "affiliation": "School of Integrated Circuits, Shandong University, Jinan, China"}
+  ],
+  "description": "Rule-based program that reads a short geometric sweep of a terahertz metasurface sensor and classifies the swept parameter as frequency-shifting, mode-opening, mixed, or ineffective. Includes the scripts of the robustness analysis.",
+  "license": "MIT"
+}

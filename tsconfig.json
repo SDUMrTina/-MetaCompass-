@@ -11,7 +11,8 @@
     "baseUrl": ".",
     "paths": {
       "@/lib/mat/readMat": ["src/lib/mat/readMat.ts"],
-      "@/lib/compass/analyze": ["src/lib/compass/analyze.ts"]
+      "@/lib/compass/analyze": ["src/lib/compass/analyze.ts"],
+      "@/lib/text/readText": ["src/lib/text/readText.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]

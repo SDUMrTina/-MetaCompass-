@@ -1,14 +1,15 @@
 /**
  * Noise-robustness and sparse-sampling test of the MetaCompass classifier.
- * Uses the unchanged engine (metacompass_repo/src/lib/compass/analyze.ts) and the
+ * Uses the unchanged engine (src/lib/compass/analyze.ts) and the
  * FDTD spectra in csv_for_figures. No thresholds or detection settings are changed.
- * Run: cd robustness && ../metacompass_repo/node_modules/.bin/tsx --tsconfig tsconfig.json robustness.ts
+ * Run: cd robustness && ../node_modules/.bin/tsx --tsconfig tsconfig.json robustness.ts
  */
 import fs from "node:fs";
 import path from "node:path";
 import { analyzeFiles } from "@/lib/compass/analyze";
 
-const DATA = process.env.MC_DATA ?? "./csv_for_figures";
+const DATA = process.env.MC_DATA ?? "";
+if (!DATA) { console.error("Set MC_DATA to the folder containing the spectrum CSV files."); process.exit(2); }
 type Spec = { name: string; f: number[]; y: number[]; key: "A" | "T" };
 type Sweep = { id: string; label: string; targetN: number; kind: "A" | "T"; files: [string, string][] };
 

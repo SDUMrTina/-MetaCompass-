@@ -3,13 +3,57 @@ import { Compass, Copy, FileUp, Loader2, RotateCcw } from "lucide-react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { analyzeFiles, listSweepKeys, type Analysis, type LoadedFile, type SpectrumKind, type Target } from "@/lib/compass/analyze";
 import { parseFileName } from "@/lib/mat/readMat";
+import { readTextSpectrum } from "@/lib/text/readText";
+import { DEFAULT_SETTINGS, type Role, type Settings } from "@/lib/compass/analyze";
+
+
+/** Display-only wording. Role codes stay unchanged. Legacy reports keep the original labels. */
+function labelFreeClosing(analysis: Analysis): boolean {
+  return analysis.recommendation.mode === "label-free" && (analysis.overall === "open" || analysis.overall === "both") && analysis.depthDirection === "weakening";
+}
+function labelFreeMixed(analysis: Analysis): boolean {
+  return analysis.recommendation.mode === "label-free" && (analysis.overall === "open" || analysis.overall === "both") && analysis.depthDirection === "mixed";
+}
+function overallBadge(analysis: Analysis): string {
+  if (labelFreeClosing(analysis)) return "变浅/减弱（关闭）";
+  if (labelFreeMixed(analysis)) return "深度变化（非单调/混合）";
+  return analysis.overall === "shift" ? "只搬峰" : analysis.overall === "open" ? "打开模式" : analysis.overall === "both" ? "峰和深度一起变" : "变化很弱";
+}
+function displayHeadline(analysis: Analysis): string {
+  if (labelFreeClosing(analysis)) return `${analysis.sweptKey} 使模式变浅或消失（减弱/关闭），不是在打开共振`;
+  if (labelFreeMixed(analysis)) return `${analysis.sweptKey} 改变了深度，但深度变化方向不一致（非单调/混合）`;
+  return analysis.headline;
+}
+function modeTag(analysis: Analysis, index: number): string {
+  const mode = analysis.modes[index];
+  const diag = analysis.diagnostics[index];
+  if (analysis.recommendation.mode === "label-free" && diag) {
+    if (mode.role === "open" && diag.depthTrend === "weakening") return "变浅/减弱";
+    if (mode.role === "both" && diag.depthTrend === "weakening") return "变浅/减弱";
+    if (mode.role === "weak" && diag.presentCount <= 1 && diag.partialPresence) return "部分检出";
+  }
+  return mode.role === "shift" ? "搬峰" : mode.role === "open" ? "打开" : mode.role === "both" ? "两者" : "弱";
+}
+
+const TEXT_EXT = /\.(csv|txt|dat)$/i;
+const INPUT_EXT = /\.(mat|csv|txt|dat)$/i;
+
+/** Load one file: .mat as a buffer, CSV/TXT/DAT as a parsed two-column spectrum. */
+async function loadDraft(name: string, buffer: ArrayBuffer): Promise<Draft> {
+  if (TEXT_EXT.test(name)) {
+    const spec = readTextSpectrum(new TextDecoder().decode(buffer));
+    return { name, spectrum: { freq: spec.freq, y: spec.y, kind: spec.kind }, params: parseFileName(name) };
+  }
+  return { name, buffer, params: parseFileName(name) };
+}
 
 const P_SAMPLE = [410, 430, 450, 470, 490].map((p) => `/samples/P(${p})_delta(0).mat`);
 const D_SAMPLE = [0, 2, 4, 6, 8, 10].map((d) => `/samples/P(400)_delta(${d}).mat`);
 
 type Draft = {
   name: string;
-  buffer: ArrayBuffer;
+  buffer?: ArrayBuffer;
+  spectrum?: { freq: number[]; y: number[]; kind: "A" | "T" | null };
   params: Record<string, number>;
 };
 
@@ -42,29 +86,38 @@ export function CompassApp() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [copied, setCopied] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  // Revision: user-adjustable detection/classification settings (defaults = paper values) and recommendation mode.
+  const [adv, setAdv] = useState({
+    tauF: String(DEFAULT_SETTINGS.tauF),
+    tauD: String(DEFAULT_SETTINGS.tauD),
+    pMin: String(DEFAULT_SETTINGS.pMin),
+    trackingWindow: String(DEFAULT_SETTINGS.trackingWindow),
+    smoothWidth: String(DEFAULT_SETTINGS.smoothWidth),
+    sgOrder: String(DEFAULT_SETTINGS.sgOrder),
+  });
+  const [useSmoothedLevels, setUseSmoothedLevels] = useState(false);
+  const [normalizeBy, setNormalizeBy] = useState<Settings["normalizeBy"]>("none");
+  const [recommend, setRecommend] = useState<Settings["recommend"]>("label-free");
+  const [exploredText, setExploredText] = useState("");
 
   const sweepKeys = useMemo(() => listSweepKeys(drafts), [drafts]);
 
   function addFiles(list: FileList | File[]) {
-    const incoming = [...list].filter((file) => file.name.toLowerCase().endsWith(".mat"));
+    const incoming = [...list].filter((file) => INPUT_EXT.test(file.name));
     if (incoming.length === 0) {
-      setError("请选择 Lumerical matlabsave 导出的 .mat 文件。");
+      setError("请选择 .mat 文件，或两列的 CSV/TXT 光谱文件。");
       return;
     }
     setError("");
     void Promise.all(
-      incoming.map(async (file) => ({
-        name: file.name,
-        buffer: await file.arrayBuffer(),
-        params: parseFileName(file.name),
-      })),
+      incoming.map(async (file) => loadDraft(file.name, await file.arrayBuffer())),
     ).then((next) => {
       setDrafts((prev) => {
         const names = new Set(next.map((file) => file.name));
         return [...prev.filter((file) => !names.has(file.name)), ...next];
       });
       setAnalysis(null);
-    });
+    }).catch((err) => setError(err instanceof Error ? err.message : "文件读取失败"));
   }
 
   async function loadSample(urls: string[], hint: string) {
@@ -78,7 +131,7 @@ export function CompassApp() {
           if (!response.ok) throw new Error("示例谱没有加载成功");
           const name = decodeURIComponent(url.split("/").pop() ?? "sample.mat");
           const buffer = await response.arrayBuffer();
-          return { name, buffer, params: parseFileName(name) };
+          return loadDraft(name, buffer);
         }),
       );
       setDrafts(next);
@@ -102,7 +155,7 @@ export function CompassApp() {
     }
     setBusy(true);
     try {
-      const files: LoadedFile[] = drafts.map((file) => ({ name: file.name, buffer: file.buffer }));
+      const files: LoadedFile[] = drafts.map((file) => ({ name: file.name, buffer: file.buffer, spectrum: file.spectrum }));
       const result = analyzeFiles(files, {
         kind,
         target,
@@ -111,6 +164,24 @@ export function CompassApp() {
         fMin: fMin.trim() === "" ? undefined : Number(fMin),
         fMax: fMax.trim() === "" ? undefined : Number(fMax),
         targetN: targetN.trim() === "" ? 2 : Math.max(1, Math.round(Number(targetN))),
+        settings: {
+          tauF: adv.tauF.trim() === "" ? DEFAULT_SETTINGS.tauF : Number(adv.tauF),
+          tauD: adv.tauD.trim() === "" ? DEFAULT_SETTINGS.tauD : Number(adv.tauD),
+          pMin: adv.pMin.trim() === "" ? DEFAULT_SETTINGS.pMin : Number(adv.pMin),
+          trackingWindow: adv.trackingWindow.trim() === "" ? DEFAULT_SETTINGS.trackingWindow : Number(adv.trackingWindow),
+          smoothWidth: adv.smoothWidth.trim() === "" ? DEFAULT_SETTINGS.smoothWidth : Number(adv.smoothWidth),
+          sgOrder: adv.sgOrder.trim() === "" ? DEFAULT_SETTINGS.sgOrder : Number(adv.sgOrder),
+          useSmoothedLevels,
+          normalizeBy,
+          recommend,
+          explored: Object.fromEntries(
+            exploredText
+              .split(/[,，]/)
+              .map((item) => item.split("=").map((t) => t.trim()))
+              .filter((pair) => pair.length === 2 && ["shift", "open", "both", "weak"].includes(pair[1]))
+              .map((pair) => [pair[0], pair[1] as Role]),
+          ),
+        },
       });
       setAnalysis(result);
     } catch (err) {
@@ -177,19 +248,19 @@ export function CompassApp() {
             }}
           >
             <FileUp className="mx-auto size-6 text-primary" strokeWidth={1.75} />
-            <p className="mt-3 text-sm text-fg">把一次扫描的 .mat 拖到这里</p>
+            <p className="mt-3 text-sm text-fg">把一次扫描的 .mat 或 CSV/TXT 拖到这里</p>
             <p className="mt-1 text-sm text-muted">文件只在浏览器里解析，不会上传。</p>
             <button
               type="button"
               className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg"
               onClick={() => inputRef.current?.click()}
             >
-              选择 .mat
+              选择 .mat / CSV / TXT
             </button>
             <input
               ref={inputRef}
               type="file"
-              accept=".mat,application/octet-stream"
+              accept=".mat,.csv,.txt,.dat,application/octet-stream,text/csv,text/plain"
               multiple
               className="sr-only"
               onChange={(event) => {
@@ -342,6 +413,67 @@ export function CompassApp() {
                 />
               </label>
             </div>
+            <details className="rounded-lg border border-border bg-bg p-3 text-sm">
+              <summary className="cursor-pointer text-muted">高级设置（默认值为论文验证值）</summary>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["tauF", "τF（THz，默认 0.012）"],
+                    ["tauD", "τD（默认 0.06）"],
+                    ["pMin", "pmin（默认 0.08）"],
+                    ["trackingWindow", "追踪窗口 ±（THz，默认 0.3）"],
+                    ["smoothWidth", "平滑宽度（THz，默认 0.02）"],
+                    ["sgOrder", "平滑多项式阶数（默认 2）"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} className="grid gap-1">
+                    <span className="text-muted">{label}</span>
+                    <input
+                      inputMode="decimal"
+                      value={adv[key]}
+                      onChange={(event) => setAdv({ ...adv, [key]: event.target.value })}
+                      className="min-h-11 rounded-lg border border-border bg-surface px-3 text-fg"
+                    />
+                  </label>
+                ))}
+              </div>
+              <label className="mt-3 flex items-center gap-2">
+                <input type="checkbox" checked={useSmoothedLevels} onChange={(event) => setUseSmoothedLevels(event.target.checked)} />
+                <span>从平滑后的谱读取共振深度/高度（默认关闭）</span>
+              </label>
+              <label className="mt-3 grid gap-1">
+                <span className="text-muted">频率类参数的单位</span>
+                <select
+                  value={normalizeBy}
+                  onChange={(event) => setNormalizeBy(event.target.value as Settings["normalizeBy"])}
+                  className="min-h-11 rounded-lg border border-border bg-surface px-3 text-fg"
+                >
+                  <option value="none">绝对单位 THz</option>
+                  <option value="bandwidth">相对扫描带宽的比例</option>
+                  <option value="center_freq">相对中心频率的比例</option>
+                </select>
+              </label>
+              <label className="mt-3 grid gap-1">
+                <span className="text-muted">候选量排序</span>
+                <select
+                  value={recommend}
+                  onChange={(event) => setRecommend(event.target.value as Settings["recommend"])}
+                  className="min-h-11 rounded-lg border border-border bg-surface px-3 text-fg"
+                >
+                  <option value="label-free">不看参数名，只看已测角色（默认）</option>
+                  <option value="legacy">按参数名关键词（旧版兼容）</option>
+                </select>
+              </label>
+              <label className="mt-3 grid gap-1">
+                <span className="text-muted">已测过的其它参数及角色（不看参数名模式用）</span>
+                <input
+                  value={exploredText}
+                  onChange={(event) => setExploredText(event.target.value)}
+                  className="min-h-11 rounded-lg border border-border bg-surface px-3 text-fg"
+                  placeholder="g=shift, l=shift"
+                />
+              </label>
+            </details>
             <button
               type="submit"
               disabled={busy}
@@ -375,9 +507,9 @@ export function CompassApp() {
             <div className="flex flex-col gap-4">
               <div className="rounded-xl border border-border bg-surface p-5">
                 <span className={`inline-flex rounded-full px-3 py-1 text-sm ${roleTone(analysis.overall)}`}>
-                  {analysis.overall === "shift" ? "只搬峰" : analysis.overall === "open" ? "打开模式" : analysis.overall === "both" ? "峰和深度一起变" : "变化很弱"}
+                  {overallBadge(analysis)}
                 </span>
-                <h2 className="mt-3 font-serif text-2xl leading-snug text-fg">{analysis.headline}</h2>
+                <h2 className="mt-3 font-serif text-2xl leading-snug text-fg">{displayHeadline(analysis)}</h2>
                 <p className="mt-2 text-sm text-muted">
                   扫描 {analysis.sweptKey}
                   {analysis.fixed.length > 0 && `，固定 ${analysis.fixed.map((item) => `${item.key}=${formatNum(item.value)}`).join("，")}`}
@@ -425,10 +557,10 @@ export function CompassApp() {
                   <thead className="text-muted">
                     <tr className="border-b border-border">
                       <th className="px-4 py-3 font-medium">{analysis.sweptKey}</th>
-                      {analysis.modes.map((mode) => (
+                      {analysis.modes.map((mode, index) => (
                         <th key={mode.label} className="px-4 py-3 font-medium" colSpan={2}>
                           {mode.label}
-                          <span className="ml-2 font-normal">{mode.role === "shift" ? "搬峰" : mode.role === "open" ? "打开" : mode.role === "both" ? "两者" : "弱"}</span>
+                          <span className="ml-2 font-normal">{modeTag(analysis, index)}</span>
                         </th>
                       ))}
                     </tr>
