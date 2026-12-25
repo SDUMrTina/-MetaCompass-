@@ -580,17 +580,15 @@ export function analyzeFiles(
     };
   });
 
-  const overall: Role = modes.some((mode) => mode.role === "both" || (modes.some((item) => item.role === "open") && modes.some((item) => item.role === "shift")))
-    ? modes.every((mode) => mode.role === "both" || mode.role === "weak")
+  const overall: Role =
+    modes.some((mode) => mode.role === "both") ||
+    (modes.some((mode) => mode.role === "open") && modes.some((mode) => mode.role === "shift"))
       ? "both"
-      : modes.some((mode) => mode.role === "open") && modes.some((mode) => mode.role === "shift")
-        ? "both"
-        : modes.find((mode) => mode.role !== "weak")?.role ?? "weak"
-    : modes.some((mode) => mode.role === "open")
-      ? "open"
-      : modes.some((mode) => mode.role === "shift")
-        ? "shift"
-        : "weak";
+      : modes.some((mode) => mode.role === "open")
+        ? "open"
+        : modes.some((mode) => mode.role === "shift")
+          ? "shift"
+          : "weak";
 
   const extra = options.candidates.split(/[,，、\s]+/).filter(Boolean);
   // label-free (default): order of appearance, no name keywords. legacy: keyword heuristic on parameter names (submitted paper).
