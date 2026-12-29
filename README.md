@@ -4,11 +4,11 @@ MetaCompass is a rule-based (not machine-learning) program that reads a short ge
 
 The classifier is described in the accompanying article:
 
-> Chengjun Tian, Yanpeng Shi, Mengya Pan, Chunting Guo, Conghui Guo and Yifei Zhang, “A Rule-Based Method to Identify the Local Spectral-Response Role of Geometric Parameters in Multiband Terahertz Metasurfaces from a Short Parameter Sweep,” *Sensors*, 2026. [Update this citation when the article is published.]
+> Chengjun Tian, Yanpeng Shi, Mengya Pan, Chunting Guo, Conghui Guo and Yifei Zhang, “A Rule-Based Method to Identify the Local Spectral-Response Role of Geometric Parameters in Multiband Terahertz Metasurfaces from a Short Parameter Sweep,” *Sensors*, 2026. Manuscript under review.
 
 This repository contains the classification engine (`src/lib/compass/analyze.ts`), the Lumerical `.mat` reader (`src/lib/mat/readMat.ts`), the two-column CSV/TXT reader (`src/lib/text/readText.ts`), the command-line runner (`src/cli.ts`), the browser user interface (`src/compass-app.tsx`), and the robustness scripts (`robustness/`).
 
-Revision additions (relative to the version used for the submitted manuscript): direct import of two-column CSV/TXT spectra, structured JSON/CSV report export, command-line and API settings for the detection and classification thresholds, an optional switch to read resonance levels from the smoothed spectrum, an optional dimensionless interpretation of the frequency settings, and a label-free recommendation mode (now the default) that does not use parameter-name keywords. With default settings the classification is unchanged.
+Revision additions (relative to the version used for the submitted manuscript): direct import of two-column CSV/TXT spectra, structured JSON/CSV report export, command-line and API settings for the detection and classification thresholds, an optional switch to read resonance levels from the smoothed spectrum, an optional dimensionless interpretation of the frequency settings, and a label-free recommendation mode (now the default) that does not use parameter-name keywords. In v1.2.0, overall-role aggregation returns mixed when any tracked mode is mixed, or when some modes are opening and some are shifting.
 
 The example spectra in this repository are the recomputed spectra used in the revised manuscript. The classification engine is unchanged from v1.2.0.
 
@@ -79,7 +79,7 @@ npx tsx src/cli.ts [options] file1 file2 ...
 | `--shoulder-half <v>` | Half-width of the prominence shoulder window. | `0.09` THz |
 | `--merge-dist <v>` | Distance below which two detections are merged. | `0.05` THz |
 | `--use-smoothed-levels` | Read resonance levels (depths/heights) from the smoothed spectrum instead of the raw spectrum. | off |
-| `--normalize-by bandwidth\|center_freq` | Treat τ<sub>F</sub>, the tracking window, the smoothing width, the shoulder half-width and the merge distance as fractions of the sweep bandwidth or of the centre frequency. | absolute THz |
+| `--normalize-by bandwidth\|center_freq` | Treat τ<sub>F</sub>, the tracking window, the smoothing width, the shoulder half-width and the merge distance as fractions of the sweep bandwidth or of the center frequency. | absolute THz |
 | `--recommend legacy\|label-free` | Ordering of candidate parameters (see below). | `label-free` |
 | `--explored <k=role,...>` | Label-free mode: roles already measured for other parameters (`shift`, `open`, `both`, `weak`). | none |
 | `--export-json <file>` | Write a structured JSON report. | none |
@@ -96,29 +96,31 @@ Text spectra of the asymmetry sweep:
 
 ```bash
 npx tsx src/cli.ts --kind T --swept delta --candidates "P, L, R1" --targetN 2 \
-  tests/inputs/case1/P(400)_delta(0).txt tests/inputs/case1/P(400)_delta(10).txt \
-  tests/inputs/case1/P(400)_delta(20).txt tests/inputs/case1/P(400)_delta(30).txt \
-  tests/inputs/case1/P(400)_delta(40).txt tests/inputs/case1/P(400)_delta(50).txt
+  "tests/inputs/case1/P(400)_delta(0).txt" "tests/inputs/case1/P(400)_delta(10).txt" \
+  "tests/inputs/case1/P(400)_delta(20).txt" "tests/inputs/case1/P(400)_delta(30).txt" \
+  "tests/inputs/case1/P(400)_delta(40).txt" "tests/inputs/case1/P(400)_delta(50).txt"
 ```
 
 Same sweep with a JSON and a CSV report, and with levels read from the smoothed spectrum:
 
 ```bash
 npx tsx src/cli.ts --kind T --swept delta --targetN 2 --export-json report.json --export-csv report.csv \
-  --use-smoothed-levels tests/inputs/case1/P(400)_delta(0).txt tests/inputs/case1/P(400)_delta(10).txt \
-  tests/inputs/case1/P(400)_delta(20).txt tests/inputs/case1/P(400)_delta(30).txt \
-  tests/inputs/case1/P(400)_delta(40).txt tests/inputs/case1/P(400)_delta(50).txt
+  --use-smoothed-levels "tests/inputs/case1/P(400)_delta(0).txt" "tests/inputs/case1/P(400)_delta(10).txt" \
+  "tests/inputs/case1/P(400)_delta(20).txt" "tests/inputs/case1/P(400)_delta(30).txt" \
+  "tests/inputs/case1/P(400)_delta(40).txt" "tests/inputs/case1/P(400)_delta(50).txt"
 ```
 
-Files whose names do not carry the parameters:
+Swept values can also be given explicitly, which is required when the file names do not carry the parameters:
 
 ```bash
-npx tsx src/cli.ts --kind A --swept l --values 90,92,94,96,98 --targetN 3 run1.txt run2.txt run3.txt run4.txt run5.txt
+npx tsx src/cli.ts --kind A --swept l --values 90,92,94,96,98 --targetN 3 \
+  "tests/inputs/case2/l(90).txt" "tests/inputs/case2/l(92).txt" "tests/inputs/case2/l(94).txt" \
+  "tests/inputs/case2/l(96).txt" "tests/inputs/case2/l(98).txt"
 ```
 
 ### Dimensionless settings
 
-With `--normalize-by bandwidth` or `--normalize-by center_freq`, the frequency settings are multiplied by the bandwidth (maximum minus minimum frequency of the spectra used) or by the centre frequency of that range. To reproduce the paper thresholds, pass the paper value divided by that scale, for example `--normalize-by bandwidth --tau-f 0.024` for a bandwidth of 0.50 THz (0.012 / 0.50). If no values are passed, the numeric defaults (0.012, 0.3, 0.02, 0.09, 0.05) are themselves multiplied by the scale. τ<sub>D</sub> and *p*<sub>min</sub> are not frequencies and are never scaled.
+With `--normalize-by bandwidth` or `--normalize-by center_freq`, the frequency settings are multiplied by the bandwidth (maximum minus minimum frequency of the spectra used) or by the center frequency of that range. To reproduce the paper thresholds, pass the paper value divided by that scale, for example `--normalize-by bandwidth --tau-f 0.024` for a bandwidth of 0.50 THz (0.012 / 0.50). If no values are passed, the numeric defaults (0.012, 0.3, 0.02, 0.09, 0.05) are themselves multiplied by the scale. τ<sub>D</sub> and *p*<sub>min</sub> are not frequencies and are never scaled.
 
 ### Recommendation modes
 
@@ -161,8 +163,8 @@ The same classifications can be obtained with the command-line runner. Sweeps wh
 
 ```bash
 npx tsx src/cli.ts --kind T --target open --swept P --candidates "delta, L, R1" --targetN 2 \
-  tests/inputs/case1/P(380)_delta(40).txt tests/inputs/case1/P(400)_delta(40).txt \
-  tests/inputs/case1/P(420)_delta(40).txt tests/inputs/case1/P(440)_delta(40).txt
+  "tests/inputs/case1/P(380)_delta(40).txt" "tests/inputs/case1/P(400)_delta(40).txt" \
+  "tests/inputs/case1/P(420)_delta(40).txt" "tests/inputs/case1/P(440)_delta(40).txt"
 ```
 
 Expected overall role: `both` (mixed). Peak-count sequence: 2, 2, 2, 2.
@@ -171,9 +173,9 @@ Expected overall role: `both` (mixed). Peak-count sequence: 2, 2, 2, 2.
 
 ```bash
 npx tsx src/cli.ts --kind T --target open --swept delta --candidates "P, L, R1" --targetN 2 \
-  tests/inputs/case1/P(400)_delta(0).txt tests/inputs/case1/P(400)_delta(10).txt \
-  tests/inputs/case1/P(400)_delta(20).txt tests/inputs/case1/P(400)_delta(30).txt \
-  tests/inputs/case1/P(400)_delta(40).txt tests/inputs/case1/P(400)_delta(50).txt
+  "tests/inputs/case1/P(400)_delta(0).txt" "tests/inputs/case1/P(400)_delta(10).txt" \
+  "tests/inputs/case1/P(400)_delta(20).txt" "tests/inputs/case1/P(400)_delta(30).txt" \
+  "tests/inputs/case1/P(400)_delta(40).txt" "tests/inputs/case1/P(400)_delta(50).txt"
 ```
 
 Expected overall role: `open` (mode-opening). Peak-count sequence: 1, 1, 1, 1, 2, 2.
@@ -183,21 +185,30 @@ Expected overall role: `open` (mode-opening). Peak-count sequence: 1, 1, 1, 1, 2
 ```bash
 npx tsx src/cli.ts --kind T --target open --swept delta --candidates "P, L, R1" --targetN 2 \
   --values 0,20,40,50 \
-  tests/inputs/case1/P380_delta(0).txt tests/inputs/case1/P380_delta(20).txt \
-  tests/inputs/case1/P380_delta(40).txt tests/inputs/case1/P380_delta(50).txt
+  "tests/inputs/case1/P380_delta(0).txt" "tests/inputs/case1/P380_delta(20).txt" \
+  "tests/inputs/case1/P380_delta(40).txt" "tests/inputs/case1/P380_delta(50).txt"
 ```
 
 Expected overall role: `open`. Peak-count sequence: 1, 1, 2, 2.
 
-4. Asymmetry sweep at P = 420 µm: the same form as sweep 3, with `P420_delta(*)` files. Expected overall role: `open`. Peak-count sequence: 1, 1, 2, 2.
+4. Asymmetry sweep at P = 420 µm:
+
+```bash
+npx tsx src/cli.ts --kind T --target open --swept delta --candidates "P, L, R1" --targetN 2 \
+  --values 0,20,40,50 \
+  "tests/inputs/case1/P420_delta(0).txt" "tests/inputs/case1/P420_delta(20).txt" \
+  "tests/inputs/case1/P420_delta(40).txt" "tests/inputs/case1/P420_delta(50).txt"
+```
+
+Expected overall role: `open`. Peak-count sequence: 1, 1, 2, 2.
 
 5. Arm-length sweep at P = 400 µm. The L = 280 µm point is the shared spectrum `P(400)_delta(40).txt`:
 
 ```bash
 npx tsx src/cli.ts --kind T --target open --swept L --candidates "P, delta, R1" --targetN 2 \
   --values 260,280,300,320 \
-  tests/inputs/case1/L(260).txt tests/inputs/case1/P(400)_delta(40).txt \
-  tests/inputs/case1/L(300).txt tests/inputs/case1/L(320).txt
+  "tests/inputs/case1/L(260).txt" "tests/inputs/case1/P(400)_delta(40).txt" \
+  "tests/inputs/case1/L(300).txt" "tests/inputs/case1/L(320).txt"
 ```
 
 Expected overall role: `both`. Peak-count sequence: 2, 2, 1, 1.
@@ -207,8 +218,8 @@ Expected overall role: `both`. Peak-count sequence: 2, 2, 1, 1.
 ```bash
 npx tsx src/cli.ts --kind T --target open --swept R1 --candidates "P, delta, L" --targetN 2 \
   --values 60,70,80,90 \
-  tests/inputs/case1/R1(60).txt tests/inputs/case1/R1(70).txt \
-  tests/inputs/case1/P(400)_delta(40).txt tests/inputs/case1/R1(90).txt
+  "tests/inputs/case1/R1(60).txt" "tests/inputs/case1/R1(70).txt" \
+  "tests/inputs/case1/P(400)_delta(40).txt" "tests/inputs/case1/R1(90).txt"
 ```
 
 Expected overall role: `open`. Peak-count sequence: 1, 2, 2, 2.
@@ -217,8 +228,8 @@ Expected overall role: `open`. Peak-count sequence: 1, 2, 2, 2.
 
 ```bash
 npx tsx src/cli.ts --kind A --target open --swept l --candidates "delta, delta2" --targetN 3 \
-  tests/inputs/case2/l(90).txt tests/inputs/case2/l(92).txt tests/inputs/case2/l(94).txt \
-  tests/inputs/case2/l(96).txt tests/inputs/case2/l(98).txt
+  "tests/inputs/case2/l(90).txt" "tests/inputs/case2/l(92).txt" "tests/inputs/case2/l(94).txt" \
+  "tests/inputs/case2/l(96).txt" "tests/inputs/case2/l(98).txt"
 ```
 
 Expected overall role: `both`. Peak-count sequence: 1, 1, 1, 1, 1.
@@ -227,8 +238,8 @@ Expected overall role: `both`. Peak-count sequence: 1, 1, 1, 1, 1.
 
 ```bash
 npx tsx src/cli.ts --kind A --target open --swept delta --candidates "delta2, l" --targetN 3 \
-  tests/inputs/case2/delta(0).txt tests/inputs/case2/delta(5).txt tests/inputs/case2/delta(10).txt \
-  tests/inputs/case2/delta(15).txt tests/inputs/case2/delta(20).txt
+  "tests/inputs/case2/delta(0).txt" "tests/inputs/case2/delta(5).txt" "tests/inputs/case2/delta(10).txt" \
+  "tests/inputs/case2/delta(15).txt" "tests/inputs/case2/delta(20).txt"
 ```
 
 Expected overall role: `both` with Δ*N* = 1. Peak-count sequence: 1, 2, 2, 2, 2.
@@ -237,21 +248,51 @@ Expected overall role: `both` with Δ*N* = 1. Peak-count sequence: 1, 2, 2, 2, 2
 
 ```bash
 npx tsx src/cli.ts --kind A --target open --swept delta2 --candidates "delta, l" --targetN 3 \
-  tests/inputs/case2/delta2(12).txt tests/inputs/case2/delta2(14).txt tests/inputs/case2/delta2(16).txt \
-  tests/inputs/case2/delta2(18).txt tests/inputs/case2/delta2(20).txt
+  "tests/inputs/case2/delta2(12).txt" "tests/inputs/case2/delta2(14).txt" "tests/inputs/case2/delta2(16).txt" \
+  "tests/inputs/case2/delta2(18).txt" "tests/inputs/case2/delta2(20).txt"
 ```
 
 Expected overall role: `both`. Peak-count sequence: 3, 3, 3, 3, 3.
 
-10–13. Auxiliary three-point period sweeps at δ = 0, 20, 40, and 50 µm. Example for δ = 0 µm:
+10. Auxiliary period sweep at δ = 0 µm:
 
 ```bash
 npx tsx src/cli.ts --kind T --target open --swept P --targetN 2 --values 380,400,420 \
-  tests/inputs/case1/P380_delta(0).txt tests/inputs/case1/P(400)_delta(0).txt \
-  tests/inputs/case1/P420_delta(0).txt
+  "tests/inputs/case1/P380_delta(0).txt" "tests/inputs/case1/P(400)_delta(0).txt" \
+  "tests/inputs/case1/P420_delta(0).txt"
 ```
 
-Expected overall roles: `shift` at δ = 0 and 20 µm (peak counts 1, 1, 1); `both` at δ = 40 and 50 µm (peak counts 2, 2, 2). The δ = 40 µm files are `P(380)_delta(40).txt`, `P(400)_delta(40).txt`, and `P(420)_delta(40).txt`.
+Expected overall role: `shift`. Peak-count sequence: 1, 1, 1.
+
+11. Auxiliary period sweep at δ = 20 µm:
+
+```bash
+npx tsx src/cli.ts --kind T --target open --swept P --targetN 2 --values 380,400,420 \
+  "tests/inputs/case1/P380_delta(20).txt" "tests/inputs/case1/P(400)_delta(20).txt" \
+  "tests/inputs/case1/P420_delta(20).txt"
+```
+
+Expected overall role: `shift`. Peak-count sequence: 1, 1, 1.
+
+12. Auxiliary period sweep at δ = 40 µm:
+
+```bash
+npx tsx src/cli.ts --kind T --target open --swept P --targetN 2 --values 380,400,420 \
+  "tests/inputs/case1/P(380)_delta(40).txt" "tests/inputs/case1/P(400)_delta(40).txt" \
+  "tests/inputs/case1/P(420)_delta(40).txt"
+```
+
+Expected overall role: `both`. Peak-count sequence: 2, 2, 2.
+
+13. Auxiliary period sweep at δ = 50 µm:
+
+```bash
+npx tsx src/cli.ts --kind T --target open --swept P --targetN 2 --values 380,400,420 \
+  "tests/inputs/case1/P380_delta(50).txt" "tests/inputs/case1/P(400)_delta(50).txt" \
+  "tests/inputs/case1/P420_delta(50).txt"
+```
+
+Expected overall role: `both`. Peak-count sequence: 2, 2, 2.
 
 ## Robustness analysis
 
@@ -259,7 +300,7 @@ Expected overall roles: `shift` at δ = 0 and 20 µm (peak counts 1, 1, 1); `bot
 
 ## Test data
 
-`tests/inputs/case1/` and `tests/inputs/case2/` contain the formatted sweep spectra used for Table 2: the cross-hole metasensor sweeps (plate thickness 50 µm) and the absorber sweeps (no gap, one gap, and two gaps). Extra Case 1 files that are byte-identical copies or a polarization check are included with the formatted sweeps. The files are included so the commands above, `tests/reproduce_sweeps.ts`, and the label-ablation test run from a fresh clone.
+`tests/inputs/case1/` and `tests/inputs/case2/` contain the formatted sweep spectra used for Table 2: the cross-hole metasensor sweeps (plate thickness 50 µm) and the absorber sweeps (no gap, one gap, and two gaps). The files are included so the commands above, `tests/reproduce_sweeps.ts`, and the label-ablation test run from a fresh clone.
 
 ## Tests
 

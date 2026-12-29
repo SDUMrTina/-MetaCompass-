@@ -6,7 +6,7 @@ Threshold, noise, sparse-sampling, and tracking-window tests of the unchanged cl
 - Thresholds: 7 × 7 grid over τ<sub>F</sub> and τ<sub>D</sub>, plus 1-D stability intervals on the nine main sweeps.
 - Noise: additive zero-mean Gaussian noise, σ = 0.25–5 % of full scale, clipped to [0, 1], 200 trials per level, fixed seeds (mulberry32).
 - Sparse sampling: all 3- and 4-point subsets of each main sweep, including the endpoint-preserving subsets.
-- Tracking window: sweep-level role and peak-count agreement as the window is scaled by bandwidth or centre frequency.
+- Tracking window: sweep-level role and peak-count agreement as the window is scaled by bandwidth or center frequency.
 
 ```bash
 cd robustness
