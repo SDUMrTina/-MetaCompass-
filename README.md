@@ -1,6 +1,6 @@
 # MetaCompass
 
-MetaCompass is a rule-based (not machine-learning) program that reads a short geometric sweep of a terahertz metasurface sensor—typically five or six spectra—and classifies the scanned parameter as frequency-shifting, mode-opening, mixed, or ineffective. It then recommends the next degree of freedom to examine.
+MetaCompass is a rule-based (not machine-learning) program that reads a short geometric sweep of a terahertz metasurface sensor—typically four to six spectra—and classifies the scanned parameter as frequency-shifting, mode-opening, mixed, or ineffective. It then recommends the next degree of freedom to examine.
 
 The classifier is described in the accompanying article:
 
@@ -9,6 +9,8 @@ The classifier is described in the accompanying article:
 This repository contains the classification engine (`src/lib/compass/analyze.ts`), the Lumerical `.mat` reader (`src/lib/mat/readMat.ts`), the two-column CSV/TXT reader (`src/lib/text/readText.ts`), the command-line runner (`src/cli.ts`), the browser user interface (`src/compass-app.tsx`), and the robustness scripts (`robustness/`).
 
 Revision additions (relative to the version used for the submitted manuscript): direct import of two-column CSV/TXT spectra, structured JSON/CSV report export, command-line and API settings for the detection and classification thresholds, an optional switch to read resonance levels from the smoothed spectrum, an optional dimensionless interpretation of the frequency settings, and a label-free recommendation mode (now the default) that does not use parameter-name keywords. With default settings the classification is unchanged.
+
+The example spectra in this repository are the recomputed spectra used in the revised manuscript. The classification engine is unchanged from v1.2.0.
 
 ## Requirements
 
@@ -40,16 +42,16 @@ npm install
 **File names must carry the geometric parameters**, because the swept variable is read from the name, not from the file contents (or give the swept values with `--swept` and `--values`). Examples:
 
 ```text
-P(360)_delta(2).mat
-P(400)_delta(8).csv
+P(380)_delta(40).txt
+P(400)_delta(40).txt
 l(94).txt
-delta(10)_g(6)_l(94).csv
-delta2(15)_delta(10)_g(6)_g2(4)_l(94).csv
+delta(10).txt
+delta2(16).txt
 ```
 
-Parentheses (ASCII or full-width) around the number are preferred. A bare form such as `l90.mat` is also accepted when the name is unambiguous. Note that names such as `Fig4_delta2_10.csv` are ambiguous for the bare-name parser; rename them to the pattern above or use `--values`.
+Parentheses (ASCII or full-width) around the number are preferred. A bare form such as `l90.mat` is also accepted when the name is unambiguous. Names that omit the parentheses, such as `P380_delta(0).txt`, do not expose every parameter to the name parser; pass `--swept` and `--values` in that case.
 
-A sweep needs at least two readable spectra, and usually five or six.
+A sweep needs at least two readable spectra, and usually four to six.
 
 ## Command-line use
 
@@ -90,19 +92,22 @@ The default thresholds are those of the paper: τ<sub>F</sub> = 0.012 THz, τ<su
 
 ### Examples
 
-CSV spectra of the asymmetry sweep:
+Text spectra of the asymmetry sweep:
 
 ```bash
-npx tsx src/cli.ts --kind T --swept delta --candidates "P, L" --targetN 2 \
-  P(400)_delta(0).csv P(400)_delta(2).csv P(400)_delta(4).csv \
-  P(400)_delta(6).csv P(400)_delta(8).csv P(400)_delta(10).csv
+npx tsx src/cli.ts --kind T --swept delta --candidates "P, L, R1" --targetN 2 \
+  tests/inputs/case1/P(400)_delta(0).txt tests/inputs/case1/P(400)_delta(10).txt \
+  tests/inputs/case1/P(400)_delta(20).txt tests/inputs/case1/P(400)_delta(30).txt \
+  tests/inputs/case1/P(400)_delta(40).txt tests/inputs/case1/P(400)_delta(50).txt
 ```
 
 Same sweep with a JSON and a CSV report, and with levels read from the smoothed spectrum:
 
 ```bash
 npx tsx src/cli.ts --kind T --swept delta --targetN 2 --export-json report.json --export-csv report.csv \
-  --use-smoothed-levels P(400)_delta(*).csv
+  --use-smoothed-levels tests/inputs/case1/P(400)_delta(0).txt tests/inputs/case1/P(400)_delta(10).txt \
+  tests/inputs/case1/P(400)_delta(20).txt tests/inputs/case1/P(400)_delta(30).txt \
+  tests/inputs/case1/P(400)_delta(40).txt tests/inputs/case1/P(400)_delta(50).txt
 ```
 
 Files whose names do not carry the parameters:
@@ -113,7 +118,7 @@ npx tsx src/cli.ts --kind A --swept l --values 90,92,94,96,98 --targetN 3 run1.t
 
 ### Dimensionless settings
 
-With `--normalize-by bandwidth` or `--normalize-by center_freq`, the frequency settings are multiplied by the bandwidth (maximum minus minimum frequency of the spectra used) or by the centre frequency of that range. To reproduce the paper thresholds, pass the paper value divided by that scale, for example `--normalize-by bandwidth --tau-f 0.0285714` for a bandwidth of 0.42 THz (0.012 / 0.42). If no values are passed, the numeric defaults (0.012, 0.3, 0.02, 0.09, 0.05) are themselves multiplied by the scale. τ<sub>D</sub> and *p*<sub>min</sub> are not frequencies and are never scaled.
+With `--normalize-by bandwidth` or `--normalize-by center_freq`, the frequency settings are multiplied by the bandwidth (maximum minus minimum frequency of the spectra used) or by the centre frequency of that range. To reproduce the paper thresholds, pass the paper value divided by that scale, for example `--normalize-by bandwidth --tau-f 0.024` for a bandwidth of 0.50 THz (0.012 / 0.50). If no values are passed, the numeric defaults (0.012, 0.3, 0.02, 0.09, 0.05) are themselves multiplied by the scale. τ<sub>D</sub> and *p*<sub>min</sub> are not frequencies and are never scaled.
 
 ### Recommendation modes
 
@@ -144,74 +149,123 @@ Each entry of `files` is `{ name, buffer }` for a `.mat` file or `{ name, spectr
 
 ## Reproducing Table 2
 
-The FDTD spectra used in Table 2 of the submitted manuscript are included under `tests/inputs/<sweep>/` (31 CSV files, renamed to parameter-style names; see **Test data** below). Run the six sweeps below from the repository root.
-
-1. Period sweep of the quasi-BIC metasensor at δ = 2 µm (*N\** = 2):
+The FDTD spectra used in Table 2 are included under `tests/inputs/case1/` and `tests/inputs/case2/` (see **Test data** below). Run all 13 sweeps from the repository root with:
 
 ```bash
-npx tsx src/cli.ts --kind T --target open --swept P --candidates "delta, L" --targetN 2 \
-  tests/inputs/c1_P_d2/P(360)_delta(2).csv tests/inputs/c1_P_d2/P(380)_delta(2).csv \
-  tests/inputs/c1_P_d2/P(400)_delta(2).csv tests/inputs/c1_P_d2/P(420)_delta(2).csv tests/inputs/c1_P_d2/P(440)_delta(2).csv
+npx tsx tests/reproduce_sweeps.ts
 ```
 
-Expected overall role: `shift` (frequency-shifting). Peak-count sequence: 2, 2, 2, 2, 2.
+The same classifications can be obtained with the command-line runner. Sweeps whose file names already carry the scanned parameter can be listed directly. Sweeps that reuse a shared spectrum, or whose names omit parentheses around one parameter, need `--swept` and `--values`.
 
-2. Period sweep at δ = 8 µm (consistency check): the same command with `tests/inputs/c1_P_d8/` and `_delta(8)` file names. Expected overall role: `shift`; peak counts 2, 2, 2, 2, 2.
-
-3. Asymmetry sweep at P = 400 µm:
+1. Period sweep of the cross-hole metasensor at δ = 40 µm (*N\** = 2):
 
 ```bash
-npx tsx src/cli.ts --kind T --target open --swept delta --candidates "P, L" --targetN 2 \
-  tests/inputs/c1_delta/P(400)_delta(0).csv tests/inputs/c1_delta/P(400)_delta(2).csv tests/inputs/c1_delta/P(400)_delta(4).csv \
-  tests/inputs/c1_delta/P(400)_delta(6).csv tests/inputs/c1_delta/P(400)_delta(8).csv tests/inputs/c1_delta/P(400)_delta(10).csv
+npx tsx src/cli.ts --kind T --target open --swept P --candidates "delta, L, R1" --targetN 2 \
+  tests/inputs/case1/P(380)_delta(40).txt tests/inputs/case1/P(400)_delta(40).txt \
+  tests/inputs/case1/P(420)_delta(40).txt tests/inputs/case1/P(440)_delta(40).txt
 ```
 
-Expected overall role: `open` (mode-opening). Peak-count sequence: 0, 2, 2, 2, 2, 2.
+Expected overall role: `both` (mixed). Peak-count sequence: 2, 2, 2, 2.
 
-4. Patch-length sweep of the gap-free MIM absorber (*N\** = 3):
+2. Asymmetry sweep at P = 400 µm:
 
 ```bash
-npx tsx src/cli.ts --kind A --target open --swept l --candidates "delta, gap" --targetN 3 \
-  tests/inputs/c2_l/l(90).csv tests/inputs/c2_l/l(92).csv tests/inputs/c2_l/l(94).csv tests/inputs/c2_l/l(96).csv tests/inputs/c2_l/l(98).csv
+npx tsx src/cli.ts --kind T --target open --swept delta --candidates "P, L, R1" --targetN 2 \
+  tests/inputs/case1/P(400)_delta(0).txt tests/inputs/case1/P(400)_delta(10).txt \
+  tests/inputs/case1/P(400)_delta(20).txt tests/inputs/case1/P(400)_delta(30).txt \
+  tests/inputs/case1/P(400)_delta(40).txt tests/inputs/case1/P(400)_delta(50).txt
 ```
 
-Expected overall role: `shift`. Peak-count sequence: 1, 1, 1, 1, 1.
+Expected overall role: `open` (mode-opening). Peak-count sequence: 1, 1, 1, 1, 2, 2.
 
-5. First-gap offset sweep (g = 6 µm, l = 94 µm):
+3. Asymmetry sweep at P = 380 µm:
 
 ```bash
-npx tsx src/cli.ts --kind A --target open --swept delta --candidates "delta2, gap, l" --targetN 3 \
-  tests/inputs/c2_delta/delta(0)_g(6)_l(94).csv tests/inputs/c2_delta/delta(5)_g(6)_l(94).csv tests/inputs/c2_delta/delta(10)_g(6)_l(94).csv \
-  tests/inputs/c2_delta/delta(15)_g(6)_l(94).csv tests/inputs/c2_delta/delta(20)_g(6)_l(94).csv
+npx tsx src/cli.ts --kind T --target open --swept delta --candidates "P, L, R1" --targetN 2 \
+  --values 0,20,40,50 \
+  tests/inputs/case1/P380_delta(0).txt tests/inputs/case1/P380_delta(20).txt \
+  tests/inputs/case1/P380_delta(40).txt tests/inputs/case1/P380_delta(50).txt
 ```
 
-Expected overall role: `shift` with Δ*N* = 1. Peak-count sequence: 1, 2, 2, 2, 2.
+Expected overall role: `open`. Peak-count sequence: 1, 1, 2, 2.
 
-6. Second-gap offset sweep (first gap at δ = 10 µm, g<sub>2</sub> = 4 µm):
+4. Asymmetry sweep at P = 420 µm: the same form as sweep 3, with `P420_delta(*)` files. Expected overall role: `open`. Peak-count sequence: 1, 1, 2, 2.
+
+5. Arm-length sweep at P = 400 µm. The L = 280 µm point is the shared spectrum `P(400)_delta(40).txt`:
 
 ```bash
-npx tsx src/cli.ts --kind A --target open --swept delta2 --candidates "l, g" --targetN 3 \
-  tests/inputs/c2_delta2/delta2(0)_delta(10)_g(6)_g2(4)_l(94).csv tests/inputs/c2_delta2/delta2(10)_delta(10)_g(6)_g2(4)_l(94).csv \
-  tests/inputs/c2_delta2/delta2(15)_delta(10)_g(6)_g2(4)_l(94).csv tests/inputs/c2_delta2/delta2(20)_delta(10)_g(6)_g2(4)_l(94).csv \
-  tests/inputs/c2_delta2/delta2(25)_delta(10)_g(6)_g2(4)_l(94).csv
+npx tsx src/cli.ts --kind T --target open --swept L --candidates "P, delta, R1" --targetN 2 \
+  --values 260,280,300,320 \
+  tests/inputs/case1/L(260).txt tests/inputs/case1/P(400)_delta(40).txt \
+  tests/inputs/case1/L(300).txt tests/inputs/case1/L(320).txt
 ```
 
-Expected overall role: `shift` with Δ*N* = 1. Peak-count sequence: 2, 3, 3, 3, 3.
+Expected overall role: `both`. Peak-count sequence: 2, 2, 1, 1.
 
-The same commands work with the corresponding `.mat` exports.
+6. Corner-radius sweep at P = 400 µm. The R<sub>1</sub> = 80 µm point is the same shared spectrum:
+
+```bash
+npx tsx src/cli.ts --kind T --target open --swept R1 --candidates "P, delta, L" --targetN 2 \
+  --values 60,70,80,90 \
+  tests/inputs/case1/R1(60).txt tests/inputs/case1/R1(70).txt \
+  tests/inputs/case1/P(400)_delta(40).txt tests/inputs/case1/R1(90).txt
+```
+
+Expected overall role: `open`. Peak-count sequence: 1, 2, 2, 2.
+
+7. Patch-length sweep of the gap-free absorber (*N\** = 3):
+
+```bash
+npx tsx src/cli.ts --kind A --target open --swept l --candidates "delta, delta2" --targetN 3 \
+  tests/inputs/case2/l(90).txt tests/inputs/case2/l(92).txt tests/inputs/case2/l(94).txt \
+  tests/inputs/case2/l(96).txt tests/inputs/case2/l(98).txt
+```
+
+Expected overall role: `both`. Peak-count sequence: 1, 1, 1, 1, 1.
+
+8. First-gap offset sweep:
+
+```bash
+npx tsx src/cli.ts --kind A --target open --swept delta --candidates "delta2, l" --targetN 3 \
+  tests/inputs/case2/delta(0).txt tests/inputs/case2/delta(5).txt tests/inputs/case2/delta(10).txt \
+  tests/inputs/case2/delta(15).txt tests/inputs/case2/delta(20).txt
+```
+
+Expected overall role: `both` with Δ*N* = 1. Peak-count sequence: 1, 2, 2, 2, 2.
+
+9. Second-gap offset sweep:
+
+```bash
+npx tsx src/cli.ts --kind A --target open --swept delta2 --candidates "delta, l" --targetN 3 \
+  tests/inputs/case2/delta2(12).txt tests/inputs/case2/delta2(14).txt tests/inputs/case2/delta2(16).txt \
+  tests/inputs/case2/delta2(18).txt tests/inputs/case2/delta2(20).txt
+```
+
+Expected overall role: `both`. Peak-count sequence: 3, 3, 3, 3, 3.
+
+10–13. Auxiliary three-point period sweeps at δ = 0, 20, 40, and 50 µm. Example for δ = 0 µm:
+
+```bash
+npx tsx src/cli.ts --kind T --target open --swept P --targetN 2 --values 380,400,420 \
+  tests/inputs/case1/P380_delta(0).txt tests/inputs/case1/P(400)_delta(0).txt \
+  tests/inputs/case1/P420_delta(0).txt
+```
+
+Expected overall roles: `shift` at δ = 0 and 20 µm (peak counts 1, 1, 1); `both` at δ = 40 and 50 µm (peak counts 2, 2, 2). The δ = 40 µm files are `P(380)_delta(40).txt`, `P(400)_delta(40).txt`, and `P(420)_delta(40).txt`.
 
 ## Robustness analysis
 
-`robustness/` contains the noise and sparse-sampling tests of Section 3.3 and the script that recomputes the engine tables; see `robustness/README.md`.
+`robustness/` contains the threshold, noise, sparse-sampling, and tracking-window tests of Section 3.3 and the script that recomputes the engine tables; see `robustness/README.md`.
 
 ## Test data
 
-`tests/inputs/` contains the 31 CSV spectra of the **submitted** manuscript (Case 1: cross-hole metasensor, plate thickness 20 µm, δ ≤ 10 µm; Case 2: the submitted absorber sweeps), renamed to parameter-style names. They are included so the commands above and the label-ablation test run from a fresh clone. The revised common-setup spectra (Case 1 plate thickness 50 µm, δ = 0–50 µm, and the rerun Case 2 two-gap sweeps) will be added in a later release, after those simulations are finished.
+`tests/inputs/case1/` and `tests/inputs/case2/` contain the formatted sweep spectra used for Table 2: the cross-hole metasensor sweeps (plate thickness 50 µm) and the absorber sweeps (no gap, one gap, and two gaps). Extra Case 1 files that are byte-identical copies or a polarization check are included with the formatted sweeps. The files are included so the commands above, `tests/reproduce_sweeps.ts`, and the label-ablation test run from a fresh clone.
 
 ## Tests
 
 ```bash
 npm run typecheck                 # TypeScript type check
+npx tsx tests/reproduce_sweeps.ts # reproduce the 13 Table 2 sweeps
 npx tsx tests/ablation_labels.ts  # semantic vs anonymized parameter labels, using tests/inputs/
 ```
 
@@ -221,7 +275,7 @@ npx tsx tests/ablation_labels.ts  # semantic vs anonymized parameter labels, usi
 
 ## Data availability
 
-The original contributions presented in this study are included in the article and its Supplementary Materials. The simulated spectra supporting the classification results (Figures 3–5) are provided as a minimal dataset in the Supplementary Materials, and the classification and robustness-analysis code is publicly available at https://github.com/SDUMrTina/-MetaCompass- and https://doi.org/10.5281/zenodo.24774653. Further inquiries can be directed to the corresponding author.
+The original contributions presented in this study are included in the article and its Supplementary Materials. The simulated spectra supporting the classification results (Figures 3–5) are included under `tests/inputs/`, and the classification and robustness-analysis code is publicly available at https://github.com/SDUMrTina/-MetaCompass- and https://doi.org/10.5281/zenodo.24774653. Further inquiries can be directed to the corresponding author.
 
 ## License
 

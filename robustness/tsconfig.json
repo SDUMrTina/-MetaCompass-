@@ -3,8 +3,9 @@
     "target": "ES2022", "module": "ES2022", "moduleResolution": "bundler",
     "strict": false, "esModuleInterop": true, "skipLibCheck": true, "baseUrl": ".",
     "paths": {
-      "@/lib/mat/readMat": ["stubReadMat.ts"],
-      "@/lib/compass/analyze": ["../src/lib/compass/analyze.ts"]
+      "@/lib/mat/readMat": ["../src/lib/mat/readMat.ts"],
+      "@/lib/compass/analyze": ["../src/lib/compass/analyze.ts"],
+      "@/lib/text/readText": ["../src/lib/text/readText.ts"]
     }
   }
 }

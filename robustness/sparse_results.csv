@@ -1,25 +1,27 @@
-sweep,K,subset_type,subsets,role_match,indices_failed
-c1_P_d2,3,endpoints,3,1.000,""
-c1_P_d2,3,all,10,1.000,""
-c1_P_d2,4,endpoints,3,1.000,""
-c1_P_d2,4,all,5,1.000,""
-c1_P_d8,3,endpoints,3,1.000,""
-c1_P_d8,3,all,10,1.000,""
-c1_P_d8,4,endpoints,3,1.000,""
-c1_P_d8,4,all,5,1.000,""
-c1_delta,3,endpoints,4,0.750,"0-4-5:weak"
-c1_delta,3,all,20,0.950,"0-4-5:weak"
-c1_delta,4,endpoints,6,1.000,""
-c1_delta,4,all,15,1.000,""
-c2_l,3,endpoints,3,1.000,""
-c2_l,3,all,10,1.000,""
-c2_l,4,endpoints,3,1.000,""
-c2_l,4,all,5,1.000,""
-c2_delta,3,endpoints,3,1.000,""
-c2_delta,3,all,10,1.000,""
-c2_delta,4,endpoints,3,1.000,""
-c2_delta,4,all,5,1.000,""
-c2_delta2,3,endpoints,3,1.000,""
-c2_delta2,3,all,10,1.000,""
-c2_delta2,4,endpoints,3,1.000,""
-c2_delta2,4,all,5,1.000,""
+sweep,label,n_pts,K,endpoints_only,agree,total,agree_pct
+C1_P4,"P (δ = 40 µm)",4,3,true,2,2,100.0
+C1_P4,"P (δ = 40 µm)",4,3,false,4,4,100.0
+C1_dP400,"δ (P = 400 µm)",6,3,true,4,4,100.0
+C1_dP400,"δ (P = 400 µm)",6,3,false,7,20,35.0
+C1_dP400,"δ (P = 400 µm)",6,4,true,6,6,100.0
+C1_dP400,"δ (P = 400 µm)",6,4,false,9,15,60.0
+C1_dP380,"δ (P = 380 µm)",4,3,true,2,2,100.0
+C1_dP380,"δ (P = 380 µm)",4,3,false,4,4,100.0
+C1_dP420,"δ (P = 420 µm)",4,3,true,1,2,50.0
+C1_dP420,"δ (P = 420 µm)",4,3,false,2,4,50.0
+C1_L,"L (P = 400 µm)",4,3,true,1,2,50.0
+C1_L,"L (P = 400 µm)",4,3,false,2,4,50.0
+C1_R1,"R1 (P = 400 µm)",4,3,true,2,2,100.0
+C1_R1,"R1 (P = 400 µm)",4,3,false,4,4,100.0
+C2_l,"l (no-gap, 90..98 µm)",5,3,true,3,3,100.0
+C2_l,"l (no-gap, 90..98 µm)",5,3,false,10,10,100.0
+C2_l,"l (no-gap, 90..98 µm)",5,4,true,3,3,100.0
+C2_l,"l (no-gap, 90..98 µm)",5,4,false,5,5,100.0
+C2_d1,"δ (one-gap, 0..20 µm)",5,3,true,1,3,33.3
+C2_d1,"δ (one-gap, 0..20 µm)",5,3,false,8,10,80.0
+C2_d1,"δ (one-gap, 0..20 µm)",5,4,true,3,3,100.0
+C2_d1,"δ (one-gap, 0..20 µm)",5,4,false,5,5,100.0
+C2_d2,"δ2 (two-gap, 12..20 µm)",5,3,true,3,3,100.0
+C2_d2,"δ2 (two-gap, 12..20 µm)",5,3,false,10,10,100.0
+C2_d2,"δ2 (two-gap, 12..20 µm)",5,4,true,3,3,100.0
+C2_d2,"δ2 (two-gap, 12..20 µm)",5,4,false,5,5,100.0

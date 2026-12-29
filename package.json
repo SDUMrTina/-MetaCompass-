@@ -7,7 +7,9 @@
   "type": "module",
   "scripts": {
     "analyze": "tsx src/cli.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx tests/reproduce_sweeps.ts && tsx tests/ablation_labels.ts",
+    "reproduce": "tsx tests/reproduce_sweeps.ts"
   },
   "dependencies": {
     "jsfive": "^0.4.2",
@@ -16,6 +18,12 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/pako": "^2.0.4",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "lucide-react": "^1.96.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "recharts": "^3.11.3",
     "tsx": "^4.19.0",
     "typescript": "^5.8.0"
   }
