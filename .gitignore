@@ -7,3 +7,7 @@ coverage/
 *.log
 .env
 .env.*
+tests/output/
+robustness/Fig6_robustness.png
+robustness/Fig6_robustness.svg
+robustness/fig6_prev.png

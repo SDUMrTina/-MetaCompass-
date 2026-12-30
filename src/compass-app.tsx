@@ -47,8 +47,8 @@ async function loadDraft(name: string, buffer: ArrayBuffer): Promise<Draft> {
   return { name, buffer, params: parseFileName(name) };
 }
 
-const P_SAMPLE = [410, 430, 450, 470, 490].map((p) => `/samples/P(${p})_delta(0).mat`);
-const D_SAMPLE = [0, 2, 4, 6, 8, 10].map((d) => `/samples/P(400)_delta(${d}).mat`);
+const P_SAMPLE = [380, 400, 420, 440].map((p) => `/samples/P(${p})_delta(40).txt`);
+const D_SAMPLE = [0, 10, 20, 30, 40, 50].map((d) => `/samples/P(400)_delta(${d}).txt`);
 
 type Draft = {
   name: string;
@@ -277,7 +277,7 @@ export function CompassApp() {
               className="min-h-11 rounded-lg border border-border bg-surface px-3 text-left text-sm text-fg disabled:opacity-60"
               onClick={() => void loadSample(P_SAMPLE, "delta")}
             >
-              示例：只扫周期 P，δ 固定为 0
+              示例：只扫周期 P，δ 固定为 40 μm
             </button>
             <button
               type="button"
@@ -308,7 +308,7 @@ export function CompassApp() {
               )}
             </div>
             {drafts.length === 0 ? (
-              <p className="mt-3 text-sm text-muted">文件名请带参数，例如 P(400)_delta(0).mat。括号里的数字会被当成扫描点。</p>
+              <p className="mt-3 text-sm text-muted">文件名请带参数，例如 P(400)_delta(0).txt。括号里的数字会被当成扫描点。</p>
             ) : (
               <ul className="mt-3 max-h-48 space-y-2 overflow-auto">
                 {drafts.map((file) => (

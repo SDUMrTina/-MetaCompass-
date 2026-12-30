@@ -1,97 +1,155 @@
 /**
- * Noise-robustness and sparse-sampling test of the MetaCompass classifier.
- * Uses the unchanged engine (src/lib/compass/analyze.ts) and the
- * FDTD spectra in csv_for_figures. No thresholds or detection settings are changed.
- * Run: cd robustness && ../node_modules/.bin/tsx --tsconfig tsconfig.json robustness.ts
+ * Threshold, noise, sparse-sampling, and tracking-window tests of the classifier.
+ * Uses the unchanged engine and the example spectra in tests/inputs/.
+ *
+ * Run from robustness/:
+ *   ../node_modules/.bin/tsx --tsconfig tsconfig.json robustness.ts
  */
 import fs from "node:fs";
-import path from "node:path";
-import { analyzeFiles } from "@/lib/compass/analyze";
+import { loadSweep, main9, runMC, type LoadedSpec } from "./sweeps";
 
-const DATA = process.env.MC_DATA ?? "";
-if (!DATA) { console.error("Set MC_DATA to the folder containing the spectrum CSV files."); process.exit(2); }
-type Spec = { name: string; f: number[]; y: number[]; key: "A" | "T" };
-type Sweep = { id: string; label: string; targetN: number; kind: "A" | "T"; files: [string, string][] };
-
-const sweeps: Sweep[] = [
-  { id: "c1_P_d2", label: "1 / period, δ = 2 µm", targetN: 2, kind: "T",
-    files: [360, 380, 400, 420, 440].map((p) => [`Fig2_P${p}_delta2.csv`, `P(${p})_delta(2).mat`]) },
-  { id: "c1_P_d8", label: "1 / period, δ = 8 µm", targetN: 2, kind: "T",
-    files: [360, 380, 400, 420, 440].map((p) => [`Fig2_P${p}_delta8.csv`, `P(${p})_delta(8).mat`]) },
-  { id: "c1_delta", label: "1 / asymmetry δ", targetN: 2, kind: "T",
-    files: [0, 2, 4, 6, 8, 10].map((d) => [`Fig3_delta${d}.csv`, `P(400)_delta(${d}).mat`]) },
-  { id: "c2_l", label: "2 / patch length l", targetN: 3, kind: "A",
-    files: [90, 92, 94, 96, 98].map((l) => [`Fig4_l${l}.csv`, `l(${l}).mat`]) },
-  { id: "c2_delta", label: "2 / first-gap offset δ", targetN: 3, kind: "A",
-    files: [0, 5, 10, 15, 20].map((d) => [`Fig4_delta${d}_onegap.csv`, `delta(${d})_g(6)_l(94).mat`]) },
-  { id: "c2_delta2", label: "2 / second-gap offset δ2", targetN: 3, kind: "A",
-    files: [0, 10, 15, 20, 25].map((d) => [`Fig4_delta2_${d}.csv`, `delta2(${d})_delta(10)_g(6)_g2(4)_l(94).mat`]) },
-];
-
-function readCsv(file: string): { f: number[]; y: number[]; key: "A" | "T" } {
-  const lines = fs.readFileSync(path.join(DATA, file), "utf8").trim().split(/\r?\n/);
-  const head = lines[0].split(",");
-  const key = head[1].trim() as "A" | "T";
-  const f: number[] = [], y: number[] = [];
-  for (const line of lines.slice(1)) { const [a, b] = line.split(",").map(Number); f.push(a); y.push(b); }
-  return { f, y, key };
+function mulberry32(a: number) {
+  return function () {
+    let t = (a += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
-
-function mulberry32(seed: number) {
-  return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-function gauss(rng: () => number) { let u = 0; while (u === 0) u = rng(); const v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
-
-function run(specs: Spec[], sw: Sweep) {
-  const loaded = specs.map((s) => {
-    const vars: Record<string, number[]> = { f_THz: s.f, [s.key]: s.y };
-    const buf = new TextEncoder().encode(JSON.stringify(vars));
-    return { name: s.name, buffer: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer };
-  });
-  const r = analyzeFiles(loaded, { kind: sw.kind, target: "open", candidates: "", targetN: sw.targetN });
-  return { role: r.overall, counts: r.peakCounts.join(","), modes: r.modes.map((m) => [m.freqSpan, m.depthSpan, m.role]) };
+function gauss(rng: () => number) {
+  let u = 0, v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
 const LEVELS = [0.0025, 0.005, 0.01, 0.015, 0.02, 0.03, 0.05];
 const NTRIALS = Number(process.env.MC_TRIALS ?? 200);
-const noiseRows: string[] = ["sweep,sigma_rel,trials,role_match,nseq_match,both_match,roles_seen"];
-const sparseRows: string[] = ["sweep,K,subset_type,subsets,role_match,indices_failed"];
-const refRows: string[] = ["sweep,role,N_sequence,mode,dF_THz,dD,mode_role"];
+const loadedMain9 = main9.map((sw) => ({ sw, loaded: loadSweep(sw), ref: runMC(loadSweep(sw), sw) }));
 
-for (const [si, sw] of sweeps.entries()) {
-  const clean: Spec[] = sw.files.map(([csv, name]) => ({ name, ...readCsv(csv) }));
-  const ref = run(clean, sw);
-  ref.modes.forEach((m, i) => refRows.push(`${sw.id},${ref.role},"${ref.counts}",${i + 1},${(m[0] as number).toFixed(4)},${(m[1] as number).toFixed(4)},${m[2]}`));
-  console.log(`${sw.id}: ref role=${ref.role} N=${ref.counts} modes=${JSON.stringify(ref.modes.map((m) => [Number((m[0] as number).toFixed(4)), Number((m[1] as number).toFixed(4)), m[2]]))}`);
-  // ---- noise ----
-  for (const [li, lev] of LEVELS.entries()) {
-    let okRole = 0, okN = 0, okBoth = 0; const seen: Record<string, number> = {};
-    for (let t = 0; t < NTRIALS; t++) {
-      const rng = mulberry32(1000003 * (si + 1) + 7919 * (li + 1) + t);
-      const noisy = clean.map((s) => { const mx = Math.max(...s.y.map(Math.abs)); return { ...s, y: s.y.map((v) => v + lev * mx * gauss(rng)) }; });
-      const r = run(noisy, sw);
-      seen[r.role] = (seen[r.role] ?? 0) + 1;
-      if (r.role === ref.role) okRole++;
-      if (r.counts === ref.counts) okN++;
-      if (r.role === ref.role && r.counts === ref.counts) okBoth++;
+const refRows: string[] = ["sweep,role,N_sequence,deltaN,mode,dF_THz,dD,mode_role"];
+for (const item of loadedMain9) {
+  item.ref.modes.forEach((m, i) => {
+    refRows.push(`${item.sw.id},${item.ref.role},"${item.ref.counts}",${item.ref.deltaN},${i + 1},${m.dF.toFixed(4)},${m.dD.toFixed(4)},${m.role}`);
+  });
+  console.log(`${item.sw.id}: ref role=${item.ref.role} N=${item.ref.counts} modes=${JSON.stringify(item.ref.modes.map((m) => [Number(m.dF.toFixed(4)), Number(m.dD.toFixed(4)), m.role]))}`);
+}
+fs.writeFileSync("reference_results.csv", refRows.join("\n") + "\n");
+
+const tauFGrid = [0.004, 0.008, 0.010, 0.012, 0.016, 0.020, 0.028];
+const tauDGrid = [0.02, 0.03, 0.04, 0.06, 0.08, 0.10, 0.12];
+const gridRows: string[] = ["tauF,tauD,agree_count,agree_pct,mismatches"];
+let grid9of9 = 0;
+for (const tf of tauFGrid) {
+  for (const td of tauDGrid) {
+    let ok = 0;
+    const mm: string[] = [];
+    for (const item of loadedMain9) {
+      const r = runMC(item.loaded, item.sw, { tauF: tf, tauD: td });
+      if (r.role === item.ref.role) ok++;
+      else mm.push(`${item.sw.id}:${r.role}`);
     }
-    noiseRows.push(`${sw.id},${lev},${NTRIALS},${(okRole / NTRIALS).toFixed(3)},${(okN / NTRIALS).toFixed(3)},${(okBoth / NTRIALS).toFixed(3)},"${JSON.stringify(seen).replace(/"/g, "'")}"`);
-    console.log(`  noise ${lev}: role ${okRole}/${NTRIALS}  Nseq ${okN}/${NTRIALS}  ${JSON.stringify(seen)}`);
-  }
-  // ---- sparse ----
-  const n = clean.length;
-  const combos = (k: number, from: number[]): number[][] => k === 0 ? [[]] : from.flatMap((v, i) => combos(k - 1, from.slice(i + 1)).map((c) => [v, ...c]));
-  for (const K of [3, 4]) {
-    const all = combos(K, [...Array(n).keys()]);
-    for (const [type, subs] of [["endpoints", all.filter((c) => c[0] === 0 && c[c.length - 1] === n - 1)], ["all", all]] as [string, number[][]][]) {
-      let ok = 0; const failed: string[] = [];
-      for (const c of subs) { const r = run(c.map((i) => clean[i]), sw); if (r.role === ref.role) ok++; else failed.push(c.join("-") + ":" + r.role); }
-      sparseRows.push(`${sw.id},${K},${type},${subs.length},${(ok / subs.length).toFixed(3)},"${failed.join(" ")}"`);
-      console.log(`  K=${K} ${type}: ${ok}/${subs.length} ${failed.join(" ")}`);
-    }
+    if (ok === main9.length) grid9of9++;
+    gridRows.push(`${tf},${td},${ok},${((100 * ok) / main9.length).toFixed(1)},"${mm.join(";")}"`);
   }
 }
+fs.writeFileSync("threshold_grid_7x7.csv", gridRows.join("\n") + "\n");
+console.log(`7x7 grid: ${grid9of9}/${tauFGrid.length * tauDGrid.length} cells have 9/9 agreement`);
+
+const stabRows: string[] = ["sweep,tauF_min,tauF_max,tauD_min,tauD_max,BW,fc,tauF_BW_min,tauF_BW_max,tauF_fc_min,tauF_fc_max"];
+for (const item of loadedMain9) {
+  const BW = item.ref.freqMax - item.ref.freqMin;
+  const fc = 0.5 * (item.ref.freqMax + item.ref.freqMin);
+  let tfMin = 999, tfMax = -1;
+  for (let i = 1; i <= 500; i++) {
+    const tf = i * 0.001;
+    const r = runMC(item.loaded, item.sw, { tauF: tf, tauD: 0.06 });
+    if (r.role === item.ref.role) { if (tf < tfMin) tfMin = tf; if (tf > tfMax) tfMax = tf; }
+  }
+  let tdMin = 999, tdMax = -1;
+  for (let i = 1; i <= 500; i++) {
+    const td = i * 0.001;
+    const r = runMC(item.loaded, item.sw, { tauF: 0.012, tauD: td });
+    if (r.role === item.ref.role) { if (td < tdMin) tdMin = td; if (td > tdMax) tdMax = td; }
+  }
+  stabRows.push(`${item.sw.id},${tfMin.toFixed(3)},${tfMax.toFixed(3)},${tdMin.toFixed(3)},${tdMax.toFixed(3)},${BW.toFixed(3)},${fc.toFixed(3)},${(tfMin / BW).toFixed(4)},${(tfMax / BW).toFixed(4)},${(tfMin / fc).toFixed(4)},${(tfMax / fc).toFixed(4)}`);
+  console.log(`${item.sw.id.padEnd(10)} tauF:[${tfMin.toFixed(3)},${tfMax.toFixed(3)}] tauD:[${tdMin.toFixed(3)},${tdMax.toFixed(3)}]`);
+}
+fs.writeFileSync("threshold_stability_intervals.csv", stabRows.join("\n") + "\n");
+
+const nwLines: string[] = [];
+for (const item of loadedMain9) {
+  const BW = item.ref.freqMax - item.ref.freqMin;
+  const fc = 0.5 * (item.ref.freqMax + item.ref.freqMin);
+  for (const [mode, scale] of [["BW", BW], ["fc", fc]] as [string, number][]) {
+    const okK: number[] = [];
+    for (let ki = 1; ki <= 300; ki++) {
+      const k = ki / 100;
+      const r = runMC(item.loaded, item.sw, { trackingWindow: k * scale });
+      if (r.role === item.ref.role && r.counts === item.ref.counts) okK.push(k);
+    }
+    const line = `${item.sw.id.padEnd(10)} k*${mode.padEnd(2)} (scale=${scale.toFixed(3)}): ok_range=[${okK[0]?.toFixed(2) ?? "none"}..${okK[okK.length - 1]?.toFixed(2) ?? "none"}] count=${okK.length}/300 def_k=${(0.3 / scale).toFixed(3)}`;
+    nwLines.push(line);
+    console.log(line);
+  }
+}
+fs.writeFileSync("normwin_main9.txt", nwLines.join("\n") + "\n");
+
+const noiseRows = ["sweep,label,n_pts,sigma_pct,role_agree_pct,counts_agree_pct"];
+console.log(`noise: ${NTRIALS} trials x ${LEVELS.length} levels`);
+for (let si = 0; si < loadedMain9.length; si++) {
+  const item = loadedMain9[si];
+  const summary: string[] = [];
+  for (let li = 0; li < LEVELS.length; li++) {
+    const sig = LEVELS[li];
+    const rng = mulberry32(20261230 + si * 1000 + li * 37);
+    let rOk = 0, cOk = 0;
+    for (let tr = 0; tr < NTRIALS; tr++) {
+      const noisy: LoadedSpec[] = item.loaded.map((sp) => ({
+        name: sp.name,
+        spectrum: {
+          freq: sp.spectrum.freq,
+          kind: sp.spectrum.kind,
+          y: sp.spectrum.y.map((v) => Math.max(0, Math.min(1, v + sig * gauss(rng)))),
+        },
+      }));
+      const r = runMC(noisy, item.sw);
+      if (r.role === item.ref.role) rOk++;
+      if (r.counts === item.ref.counts) cOk++;
+    }
+    const rPct = (100 * rOk) / NTRIALS;
+    const cPct = (100 * cOk) / NTRIALS;
+    noiseRows.push(`${item.sw.id},"${item.sw.label}",${item.loaded.length},${(sig * 100).toFixed(2)},${rPct.toFixed(1)},${cPct.toFixed(1)}`);
+    summary.push(`${(sig * 100).toFixed(2)}%:${rPct.toFixed(0)}%`);
+  }
+  console.log(`${item.sw.id.padEnd(10)} ${summary.join("  ")}`);
+}
 fs.writeFileSync("noise_results.csv", noiseRows.join("\n") + "\n");
+
+const combos = (k: number, from: number[]): number[][] =>
+  k === 0 ? [[]] : from.flatMap((v, i) => combos(k - 1, from.slice(i + 1)).map((c) => [v, ...c]));
+const sparseRows = ["sweep,label,n_pts,K,endpoints_only,agree,total,agree_pct"];
+for (const item of loadedMain9) {
+  const n = item.loaded.length;
+  const idxAll = Array.from({ length: n }, (_, i) => i);
+  const parts: string[] = [];
+  for (const K of [3, 4]) {
+    if (K >= n) continue;
+    const allC = combos(K, idxAll);
+    const epC = allC.filter((c) => c[0] === 0 && c[c.length - 1] === n - 1);
+    for (const [epFlag, list] of [[true, epC], [false, allC]] as [boolean, number[][]][]) {
+      let ok = 0;
+      for (const c of list) {
+        const sub = c.map((i) => item.loaded[i]);
+        const r = runMC(sub, item.sw);
+        if (r.role === item.ref.role) ok++;
+      }
+      const pct = (100 * ok) / list.length;
+      sparseRows.push(`${item.sw.id},"${item.sw.label}",${n},${K},${epFlag},${ok},${list.length},${pct.toFixed(1)}`);
+      parts.push(`K${K}${epFlag ? "ep" : "all"}:${ok}/${list.length}`);
+    }
+  }
+  console.log(`${item.sw.id.padEnd(10)} ${parts.join("  ")}`);
+}
 fs.writeFileSync("sparse_results.csv", sparseRows.join("\n") + "\n");
-fs.writeFileSync("reference_results.csv", refRows.join("\n") + "\n");
+console.log("wrote robustness outputs");
